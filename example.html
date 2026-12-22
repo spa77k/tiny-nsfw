@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tiny-nsfw example</title>
+<input type="file" accept="image/*" id="file">
+<p id="out"></p>
+<script type="module">
+  import { sexualScore, THRESHOLD } from './tiny-nsfw.js';
+  const out = document.getElementById('out');
+  document.getElementById('file').onchange = async ({ target }) => {
+    if (!target.files[0]) return;
+    try {
+      const score = await sexualScore(target.files[0]);
+      out.textContent = `${(score * 100).toFixed(1)}% ${score > THRESHOLD ? 'hide' : 'show'}`;
+    } catch (err) {
+      out.textContent = `Error: ${err.message}`;
+    }
+  };
+</script>
