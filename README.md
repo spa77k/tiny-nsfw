@@ -1,6 +1,6 @@
 # tiny-nsfw
 
-[日本語](README.ja.md) | [Demo](https://spa77.works/tools/tiny-nsfw/) (in Japanese)
+[日本語](README.ja.md) | [Demo](https://spa77.works/tools/tiny-nsfw/en/)
 
 A small sexual-image detector that runs entirely in the browser. The weights and the WebAssembly runtime total about 0.8 MB, there are no dependencies, and images never leave the device.
 
