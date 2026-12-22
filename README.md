@@ -30,19 +30,47 @@ If your page sets a Content Security Policy, allow `script-src 'self' 'wasm-unsa
 
 ## Accuracy
 
-Measured in a Chromium-based browser at the default threshold of 0.3, on images not used for training:
+Measured in a Chromium-based browser at the default threshold of 0.3, on images not used for training. The adult images come from photographers whose work was not in the training set.
 
 | Images | Flagged |
 | --- | --- |
-| Photos of sexual acts or genitals | 184 / 251 (73%) |
-| Nude photos | 93 / 150 (62%) |
+| Photos of sexual acts or genitals | 184 / 252 (73.0%) |
+| Nude photos | 93 / 150 (62.0%) |
 | Adult drawings and anime | 8 / 17 |
-| Ordinary photos (people, food, scenery, and so on) | 6 / 472 (1.3%) |
-| Swimwear and sunbathing photos | 3 / 70 |
-| Anime faces | 4 / 55 |
-| Paintings of nudes and similar | 5 / 30 |
+| Ordinary photos (people, food, scenery, and so on) | 4 / 471 (0.8%) |
+| Swimwear, sunbathing, and shirtless photos | 9 / 153 (5.9%) |
+| Anime faces | 5 / 60 |
+| Paintings of nudes and similar | 6 / 36 |
 
-The threshold was chosen on these same images, so real results may be somewhat worse. Adult images were labeled by their Wikimedia Commons categories and were not checked one by one.
+The threshold was chosen on largely the same images, so real results may be somewhat worse. Adult images were labeled by their Wikimedia Commons categories and were not checked one by one.
+
+## Comparison with NSFWJS
+
+All models scored the same images. Each NSFWJS threshold was set so that it flags the same number of ordinary photos as tiny-nsfw (4 of 471); the table shows what each model catches at that setting.
+
+| Model (score used) | Download | Sexual acts or genitals (252) | Nude photos (150) | Swimwear etc. flagged by mistake (153) |
+| --- | --- | --- | --- | --- |
+| **tiny-nsfw** | **0.7 MB** | **73.0%** | 62.0% | 5.9% |
+| NSFWJS MobileNetV2 (Porn + Hentai) | 2.4 MB | 19.8% | 6.7% | 0.7% |
+| NSFWJS MobileNetV2 (Porn + Hentai + Sexy) | 2.4 MB | 32.5% | 62.7% | 32.7% |
+| NSFWJS MobileNetV2Mid (Porn + Hentai) | 3.6 MB | 6.3% | 6.0% | 0% |
+| NSFWJS InceptionV3 (Porn + Hentai) | 15.2 MB | 35.3% | 10.0% | 0% |
+| NSFWJS InceptionV3 (Porn + Hentai + Sexy) | 15.2 MB | 40.9% | 62.7% | 30.7% |
+
+**This test favors tiny-nsfw.** It was trained on Wikimedia Commons photos (by other photographers) and its threshold was tuned on largely the same test images, while NSFWJS was trained on different data. Expect a smaller gap on your own images, and test with them before choosing. NSFWJS also returns five separate classes; tiny-nsfw returns a single score.
+
+Median time from an image file to a score, on an Apple M4 Mac in headless Brave:
+
+| Model | NSFWJS on GPU (WebGL) | On CPU (WebAssembly) |
+| --- | --- | --- |
+| **tiny-nsfw** | no GPU support | **26 ms** |
+| NSFWJS MobileNetV2 | 20 ms | 46 ms |
+| NSFWJS MobileNetV2Mid | 24 ms | 41 ms |
+| NSFWJS InceptionV3 | 54 ms | 361 ms |
+
+NSFWJS MobileNetV2 is faster when a GPU is available. Phones were not measured.
+
+Tested on December 23, 2026 with NSFWJS 4.4.0 and TensorFlow.js 4.22.0. Download sizes are gzipped and include the library and the model; the optional TensorFlow.js WebAssembly backend is not included.
 
 ## How it was made
 
