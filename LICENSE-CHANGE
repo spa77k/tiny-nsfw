@@ -1,0 +1,52 @@
+tiny-nsfw - Additional License Grant (change to the MIT License)
+
+Copyright (c) 2026 spa77k
+
+This grant is in addition to the MITNC-1.0 license in LICENSE. It does not
+modify the text of that license.
+
+1. Change Date. The "Change Date" is the earlier of:
+
+   (a) December 23, 2028 (00:00 UTC); and
+   (b) the date on which Anthropic, PBC officially and publicly announces that
+       it has withdrawn the blocks on LLM pretraining research described in
+       "Expanding our safeguards on AI research" (December 18, 2026):
+       https://www.anthropic.com/news/expanding-safeguards-ai-research
+
+   A partial relaxation, or a withdrawal limited to certain customers or
+   users, does not count under (b).
+
+2. Grant. Effective automatically on the Change Date, the copyright holder
+   licenses every version of the original work in this repository published
+   under MITNC-1.0 to any person or entity, including any Excluded Party
+   defined in LICENSE, under the MIT License below. From that date, recipients
+   may use the work under the MIT License alone, and Sections 1 and 2 of
+   MITNC-1.0 no longer need to be applied to it or to derivative works of it.
+
+3. Before the Change Date, this file grants no rights to any Excluded Party.
+
+4. Upstream material remains under its own licenses. See NOTICE.
+
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 spa77k
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

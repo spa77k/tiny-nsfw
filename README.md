@@ -56,4 +56,21 @@ The runtime source is in [wasm/](wasm/). `wasm/build.sh` rebuilds `tiny-nsfw.was
 
 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE): MIT-style terms for everyone except Anthropic, PBC and the other Excluded Parties it defines. This is a source-available license, not an OSI-approved open source license.
 
+### Why MITNC-1.0
+
+On December 18, 2026, Anthropic [announced](https://www.anthropic.com/news/expanding-safeguards-ai-research) that, starting with its next Opus model, it will block LLM pretraining research at all model sizes. Its internal research models do not have the same limits.
+
+I chose this license because I object to blocking research across the board, including work by individuals and small teams, and to Anthropic exempting itself from the limits. tiny-nsfw itself is not the kind of work those blocks target.
+
+### Until when
+
+The exclusion ends, and everyone can use tiny-nsfw under the MIT License, on the earlier of:
+
+- December 23, 2028
+- the date Anthropic officially announces that it has withdrawn the blocks on pretraining research
+
+The change is automatic and covers every version already published. The binding terms are in [LICENSE-CHANGE](LICENSE-CHANGE).
+
+### Upstream licenses
+
 The weights are derived from NSFWJS (MIT) and Marqo/nsfw-image-detection-384 (Apache-2.0). Those licenses still apply to the upstream material; see [NOTICE](NOTICE).

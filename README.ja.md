@@ -56,4 +56,21 @@ Content Security Policyを設定しているページでは、`script-src 'self'
 
 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)です。Anthropic, PBCなど、条文で除外された相手以外は、MITに近い条件で使えます。ソースは公開していますが、OSIが承認したオープンソースライセンスではありません。
 
+### MITNC-1.0にした理由
+
+Anthropicは2026年12月18日、次のOpusから、LLMの事前学習の研究を規模を問わず止めると[発表](https://www.anthropic.com/news/expanding-safeguards-ai-research)しました。社内の研究用モデルには、同じ制限をかけていません。
+
+個人や小規模な研究まで一律に止めることと、自社だけを制限の外に置くことに反対し、このライセンスを選びました。tiny-nsfw自体は、この制限の対象ではありません。
+
+### いつまで続けるか
+
+次のどちらか早い方で、Anthropicの除外を終え、誰でもMIT Licenseで使えるようにします。
+
+- 2028年12月23日
+- Anthropicが、事前学習の研究を止める措置を撤回したと公式に発表した日
+
+切り替えは自動で、公開済みの版もすべて対象です。正式な条件は[LICENSE-CHANGE](LICENSE-CHANGE)（英語）にあります。
+
+### 元のモデルのライセンス
+
 重みはNSFWJS（MIT）とMarqo/nsfw-image-detection-384（Apache-2.0）から作りました。元の部分には、それぞれのライセンスが引き続き適用されます（[NOTICE](NOTICE)）。
