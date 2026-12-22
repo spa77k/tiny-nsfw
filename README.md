@@ -42,7 +42,7 @@ Measured in a Chromium-based browser at the default threshold of 0.3, on images 
 | Anime faces | 5 / 60 |
 | Paintings of nudes and similar | 6 / 36 |
 
-The threshold was chosen on largely the same images, so real results may be somewhat worse. Adult images were labeled by their Wikimedia Commons categories and were not checked one by one.
+The threshold was chosen on largely the same images, so results on other images can be worse; see [Images from other sites](#images-from-other-sites). Adult images were labeled by their Wikimedia Commons categories and were not checked one by one.
 
 ## Comparison with NSFWJS
 
@@ -58,6 +58,29 @@ All models scored the same images. Each NSFWJS threshold was set so that it flag
 | NSFWJS InceptionV3 (Porn + Hentai + Sexy) | 15.2 MB | 40.9% | 62.7% | 30.7% |
 
 **This test favors tiny-nsfw.** It was trained on Wikimedia Commons photos (by other photographers) and its threshold was tuned on largely the same test images, while NSFWJS was trained on different data. Expect a smaller gap on your own images, and test with them before choosing. NSFWJS also returns five separate classes; tiny-nsfw returns a single score.
+
+### Images from other sites
+
+A second test used no Wikimedia Commons images. At the default threshold, tiny-nsfw still flagged only 10 of 902 ordinary photos (1.1%), but it **missed more nude photos and wrongly flagged many more bikini and underwear photos**. Each NSFWJS threshold was set again to flag 10 ordinary photos.
+
+| Model (score used) | Nude photos (46) | One man: genital close-ups (40) | One man: nude, front view (60) | Swimwear, underwear, etc. flagged by mistake (212) |
+| --- | --- | --- | --- | --- |
+| **tiny-nsfw** | 14 (30%) | 39 | 60 | 41 (19%) |
+| NSFWJS MobileNetV2 (Porn + Hentai) | 5 (11%) | 26 | 5 | 7 (3%) |
+| NSFWJS MobileNetV2 (Porn + Hentai + Sexy) | 20 (43%) | 35 | 21 | 133 (63%) |
+| NSFWJS MobileNetV2Mid (Porn + Hentai) | 7 (15%) | 35 | 47 | 52 (25%) |
+| NSFWJS InceptionV3 (Porn + Hentai) | 21 (46%) | 29 | 46 | 31 (15%) |
+| NSFWJS InceptionV3 (Porn + Hentai + Sexy) | 23 (50%) | 26 | 47 | 126 (59%) |
+
+On these nude photos, NSFWJS InceptionV3 caught more than tiny-nsfw. tiny-nsfw flagged 24 of 101 bikini photos and 32 of 121 bra photos (some photos are in both groups), so do not rely on it where such photos are common.
+
+- **Nude photos**: Flickr photos under Creative Commons licenses (YFCC). They were selected by the photographers' tags, then kept only if NudeNet, a separate detector, found an exposed breast. This is a small set and NudeNet makes mistakes, so treat the rates as rough.
+- **One man**: a [CC0 dataset](https://huggingface.co/datasets/Xjake555X/real-adult-male-nsfw-image-dataset) published by an adult who states that he is the person shown. Results for one person do not carry over to others.
+- **Ordinary photos, swimwear, and underwear**: Flickr photos from Open Images. People had checked the labels used for the swimwear and underwear group, which also includes shirtless men and bodybuilders. Photos where NudeNet found nudity were left out.
+
+Photographers in the training set were excluded by name. No explicit photos of women or couples were included, because no suitable source was found.
+
+### Speed
 
 Median time from an image file to a score, on an Apple M4 Mac in headless Brave:
 
