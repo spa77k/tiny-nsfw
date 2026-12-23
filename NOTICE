@@ -9,6 +9,23 @@ retrained for sexual-image detection, and the weights were quantized to 4 and
   https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k
   Apache License 2.0: LICENSE-APACHE-2.0
 
+The files in review/ come from the projects below.
+
+- SigLIP 2 Base, patch 16, 224 x 224 (google/siglip2-base-patch16-224),
+  in the 4-bit ONNX version by onnx-community
+  https://huggingface.co/google/siglip2-base-patch16-224
+  https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX
+  Apache License 2.0: LICENSE-APACHE-2.0
+  review/review.bin.0 to .2 are one ONNX file split into three parts. The
+  original was modified: a classifier for sexual-image detection was added
+  after the image encoder, and the other output was removed.
+
+- ONNX Runtime Web 1.31.1 (review/ort.wasm.bundle.min.mjs and
+  review/ort-wasm-simd-threaded.wasm, unmodified)
+  https://github.com/microsoft/onnxruntime
+  MIT License: review/LICENSE-ONNXRUNTIME
+  Third-party notices: review/ThirdPartyNotices-ONNXRUNTIME.txt
+
 The license in LICENSE (MITNC-1.0) covers the original work in this repository.
 LICENSE-CHANGE adds an MIT License grant that takes effect on its Change Date.
-The license above continues to apply to the upstream material.
+The licenses above continue to apply to the upstream material.

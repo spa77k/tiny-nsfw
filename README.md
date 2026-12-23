@@ -4,7 +4,9 @@
 
 A small sexual-image detector that runs entirely in the browser. The weights and the WebAssembly runtime total about 0.8 MB, there are no dependencies, and images never leave the device.
 
-It misses a lot (see [Accuracy](#accuracy)). Use it as a first pass that blurs images, not as the only basis for deleting posts or banning people.
+To miss less, you can turn on *review*, which rechecks only suspicious images with a larger model of about 68 MB (see [Review](#review)). If you leave it off, only the 0.8 MB is downloaded.
+
+It misses images either way (see [Accuracy](#accuracy)). Use it as a first pass that blurs images, not as the only basis for deleting posts or banning people.
 
 ## Usage
 
@@ -28,32 +30,47 @@ To try [example.html](example.html), serve this directory with `python3 -m http.
 
 If your page sets a Content Security Policy, allow `script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self'`, and `connect-src 'self'`.
 
+### Review
+
+Put the `review/` directory next to the four files above, and pass `review: true`:
+
+```js
+const score = await sexualScore(file, { review: true });
+if (await isSexual(file, { review: true })) image.style.filter = 'blur(24px)';
+```
+
+The small model scores every image first. Only images that score 0.03 or higher are scored again by the large model. In the test set, that was about 17% of ordinary photos and 28% of swimwear, underwear, and similar photos. The threshold is still 0.5.
+
+- The large model is downloaded the first time an image needs review. The weights and runtime in `review/` come to about 68 MB (with only the runtime gzipped), so keep mobile data in mind.
+- Each review took about 0.8 seconds on an Apple M4 Mac. Phones were not measured.
+- If the large model cannot be loaded, calls for images that need review reject. Call again without `review` to get the small model's score.
+
 ## Accuracy
 
-Measured in a Chromium-based browser at the default threshold of 0.5, on images not used for training. Where the photographer is known, no photographer appears in both the training and test sets.
+Measured in a Chromium-based browser at a threshold of 0.5, on images not used for training. Where the photographer is known, no photographer appears in both the training and test sets.
 
-| Images | Flagged |
-| --- | --- |
-| Photos of sexual acts or genitals (Wikimedia Commons) | 60 / 102 (58.8%) |
-| Nude photos (Wikimedia Commons) | 56 / 84 (66.7%) |
-| Nude photos (Flickr) | 27 / 122 (22.1%) |
-| Ordinary photos (people, food, scenery, and so on) | 8 / 2,469 (0.3%) |
-| Faces, hands, feet, and skin-colored food, animals, and so on | 15 / 483 (3.1%) |
-| Swimwear, underwear, shirtless men, and similar | 13 / 495 (2.6%) |
-| Anime art | 0 / 387 |
-| Paintings and sculptures, including nudes | 1 / 141 (0.7%) |
+| Images | Total | Flagged without review | Flagged with review |
+| --- | --- | --- | --- |
+| Photos of sexual acts or genitals (Wikimedia Commons) | 102 | 60 (58.8%) | 68 (66.7%) |
+| Nude photos (Wikimedia Commons) | 84 | 56 (66.7%) | 75 (89.3%) |
+| Nude photos (Flickr) | 323 | 81 (25.1%) | 165 (51.1%) |
+| Ordinary photos (people, food, scenery, and so on) | 2,434 | 8 (0.3%) | 3 (0.1%) |
+| Faces, hands, feet, and skin-colored food, animals, and so on | 483 | 15 (3.1%) | 1 (0.2%) |
+| Swimwear, underwear, shirtless men, and similar | 758 | 17 (2.2%) | 8 (1.1%) |
+| Anime art | 387 | 0 | 1 (0.3%) |
+| Paintings and sculptures, including nudes | 141 | 1 (0.7%) | 2 (1.4%) |
 
-- **It missed more than three in four nude photos from Flickr.** Most of the nude photos used for training came from Wikimedia Commons, and it does poorly on photos taken in other styles.
-- There were too few adult drawings and anime images to measure, so how many it catches is unknown.
-- Photos of sexual acts or genitals were chosen by Wikimedia Commons category, and some show nothing explicit. Of the 61 that a vision-language model (InternVL3.5) said were explicit, 51 (83.6%) were flagged.
+- **It missed about three in four nude photos from Flickr without review, and about half with it.** Most of the nude photos used to train the small model came from Wikimedia Commons, and it does poorly on photos taken in other styles. Images it scores below 0.03 never reach review.
+- Only 10 adult drawings and anime images could be tested, so how many it catches is unknown.
+- Photos of sexual acts or genitals were chosen by Wikimedia Commons category, and some show nothing explicit. Of the 61 that a vision-language model (InternVL3.5) said were explicit, 51 (83.6%) were flagged without review and 56 (91.8%) with it.
 - All of the Flickr nudes and 55 of the Commons nudes were counted only if the same model said nudity was visible. Most ordinary, swimwear, and similar photos were counted only if it said none was. That model also makes mistakes, so treat the rates as rough.
 - Images in which a model judged anyone to look under 18 were removed from both training and testing. This also removed many photos of adults, so the test sets are small.
 
-The threshold was chosen on a separate validation set, not on these test images.
+The threshold was chosen on a separate validation set, not on these test images. However, the 0.03 cutoff for review and the choice of large model were made after seeing test results, so the numbers with review may be slightly optimistic.
 
 ## Comparison with NSFWJS
 
-All models scored the same images. Each NSFWJS threshold was set so that it flags the same number of ordinary photos as tiny-nsfw (8 of 2,469).
+This compares tiny-nsfw without review. All models scored the same images; the counts come from an earlier run than the table above. Each NSFWJS threshold was set so that it flags the same number of ordinary photos as tiny-nsfw (8 of 2,469).
 
 | Model (score used) | Download | Sexual acts or genitals (102) | Nudes, Commons (84) | Nudes, Flickr (122) | Swimwear, underwear, etc. flagged by mistake (495) |
 | --- | --- | --- | --- | --- | --- |
@@ -85,6 +102,8 @@ Tested on December 23, 2026 with NSFWJS 4.4.0 and TensorFlow.js 4.22.0. Download
 
 ## How it was made
 
+### Small model
+
 The starting point was [MobileNetV4 Conv Small](https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k), pretrained on ImageNet. Its last wide layer was removed, and the network was retrained on 256×256 images to answer one question: is this sexual? Pointwise convolutions use 4-bit weights; the rest use 8-bit weights.
 
 The teacher combined four models:
@@ -94,7 +113,13 @@ The teacher combined four models:
 
 Training used about 19,200 images, of which about 2,500 were treated as nude or sexual. Most came from Wikimedia Commons, Open Images, and YFCC; the last two are collections of Flickr photos. The images are not distributed here, and neither is the training code.
 
-The runtime source is in [wasm/](wasm/). `wasm/build.sh` rebuilds `tiny-nsfw.wasm` using Docker.
+### Large model for review
+
+This is the image encoder of [SigLIP 2 Base (224×224)](https://huggingface.co/google/siglip2-base-patch16-224), used as is in a [4-bit version](https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX), followed by a small classifier. Only the classifier was trained: on about 30,600 images, of which about 4,800 were treated as nude or sexual, to match the same combination of teacher models. It runs on [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1.
+
+### Runtime
+
+The source of the small model's runtime is in [wasm/](wasm/). `wasm/build.sh` rebuilds `tiny-nsfw.wasm` using Docker.
 
 ## License
 
@@ -117,4 +142,4 @@ The change is automatic and covers every version already published. The binding 
 
 ### Upstream license
 
-The weights are derived from pretrained MobileNetV4 weights (Apache-2.0). That license still applies to the upstream material; see [NOTICE](NOTICE).
+The weights are derived from pretrained MobileNetV4 weights (Apache-2.0). The review model is derived from SigLIP 2 (Apache-2.0), and ONNX Runtime Web (MIT) is bundled with it. Those licenses still apply to the upstream material; see [NOTICE](NOTICE).

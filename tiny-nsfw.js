@@ -3,6 +3,7 @@ let worker = null;
 let serial = 0;
 const jobs = new Map();
 const TIMEOUT_MS = 60000;
+const REVIEW_TIMEOUT_MS = 300000;
 
 function start() {
   const made = new Worker(new URL('./tiny-nsfw-worker.js', import.meta.url));
@@ -21,20 +22,20 @@ function start() {
   return made;
 }
 
-// 性的な画像らしさ（0〜1）。
-export function sexualScore(blob) {
+// 性的な画像らしさ（0〜1）。review を true にすると、怪しい画像だけを大きなモデルで見直す（初めて要るときに review/ の約 68MB を読み込む）。
+export function sexualScore(blob, { review = false } = {}) {
   worker ||= start();
   const id = ++serial;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { if (jobs.delete(id)) reject(new Error('timeout')); }, TIMEOUT_MS);
+    const timer = setTimeout(() => { if (jobs.delete(id)) reject(new Error('timeout')); }, review ? REVIEW_TIMEOUT_MS : TIMEOUT_MS);
     const end = (fn) => (value) => { clearTimeout(timer); fn(value); };
     jobs.set(id, { resolve: end(resolve), reject: end(reject) });
-    worker.postMessage({ id, blob });
+    worker.postMessage({ id, blob, review });
   });
 }
 
 // 学習用と撮影者を分けた確認用の画像で、水着・下着などを間違って隠す割合が約 1% になる値。
 export const THRESHOLD = 0.5;
-export async function isSexual(blob) {
-  return (await sexualScore(blob)) > THRESHOLD;
+export async function isSexual(blob, options) {
+  return (await sexualScore(blob, options)) > THRESHOLD;
 }
