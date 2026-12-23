@@ -1,6 +1,8 @@
 // 画像の判定の計算（tiny-nsfw.js から使う）。tiny-nsfw.wasm が tiny-nsfw.bin の重みで動く。
 // 重みの元にしたモデルと許諾は NOTICE.txt にある。
-const SIZE = 224;
+// 学習時と同じ、色ごとの平均と標準偏差で画素をそろえる。
+const MEAN = [0.485, 0.456, 0.406];
+const STD = [0.229, 0.224, 0.225];
 const MAX_FRAMES = 5;
 let engine = null;
 
@@ -10,32 +12,29 @@ async function load() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.arrayBuffer();
   }));
-  const { alloc, load: unpack, run, memory } = (await WebAssembly.instantiate(wasm)).instance.exports;
+  const { alloc, load: unpack, run, size, memory } = (await WebAssembly.instantiate(wasm)).instance.exports;
   const at = alloc(weights.byteLength);
   new Uint8Array(memory.buffer).set(new Uint8Array(weights), at);
   const input = unpack(at);
-  const output = alloc(32);
-  const canvas = new OffscreenCanvas(SIZE, SIZE).getContext('2d', { willReadFrequently: true });
+  const output = alloc(4);
+  const side = size();
+  const canvas = new OffscreenCanvas(side, side).getContext('2d', { willReadFrequently: true });
   canvas.imageSmoothingQuality = 'high';
-  return { memory, run, input, output, canvas };
+  return { memory, run, input, output, side, canvas };
 }
 
 // 透けた部分は白として扱う。
-function score({ memory, run, input, output, canvas }, picture) {
+function score({ memory, run, input, output, side, canvas }, picture) {
   canvas.fillStyle = '#fff';
-  canvas.fillRect(0, 0, SIZE, SIZE);
-  canvas.drawImage(picture, 0, 0, SIZE, SIZE);
-  const { data } = canvas.getImageData(0, 0, SIZE, SIZE);
-  const pixels = new Float32Array(memory.buffer, input, SIZE * SIZE * 3);
+  canvas.fillRect(0, 0, side, side);
+  canvas.drawImage(picture, 0, 0, side, side);
+  const { data } = canvas.getImageData(0, 0, side, side);
+  const pixels = new Float32Array(memory.buffer, input, side * side * 3);
   for (let from = 0, to = 0; to < pixels.length; from += 4) {
-    pixels[to++] = data[from] / 255;
-    pixels[to++] = data[from + 1] / 255;
-    pixels[to++] = data[from + 2] / 255;
+    for (let c = 0; c < 3; c++) pixels[to++] = (data[from + c] / 255 - MEAN[c]) / STD[c];
   }
   run(input, output);
-  // 順に 絵・アニメのエロ・普通・実写のエロ・水着など。
-  const parts = [...new Float32Array(memory.buffer, output, 5)].map(Math.exp);
-  return (parts[1] + parts[3]) / parts.reduce((a, b) => a + b);
+  return 1 / (1 + Math.exp(-new Float32Array(memory.buffer, output, 1)[0]));
 }
 
 function animatedType(head) {

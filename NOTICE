@@ -1,17 +1,14 @@
 tiny-nsfw
 
-tiny-nsfw.bin contains weights derived from the two models below.
-The original MobileNetV2 was modified: later layers were narrowed, the network
-was retrained with both models as teachers, and the weights were quantized
-to 4 and 8 bits.
+tiny-nsfw.bin contains weights derived from the model below.
+The original was modified: the last wide layer was removed, the network was
+retrained for sexual-image detection, and the weights were quantized to 4 and
+8 bits.
 
-- NSFWJS (MobileNetV2), Copyright (c) 2019 Infinite Red, Inc.
-  https://github.com/infinitered/nsfwjs
-  MIT License: LICENSE-NSFWJS
-- Marqo/nsfw-image-detection-384
-  https://huggingface.co/Marqo/nsfw-image-detection-384
+- MobileNetV4 Conv Small (timm/mobilenetv4_conv_small.e2400_r224_in1k)
+  https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k
   Apache License 2.0: LICENSE-APACHE-2.0
 
 The license in LICENSE (MITNC-1.0) covers the original work in this repository.
 LICENSE-CHANGE adds an MIT License grant that takes effect on its Change Date.
-The two licenses above continue to apply to the upstream material.
+The license above continues to apply to the upstream material.

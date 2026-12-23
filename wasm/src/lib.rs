@@ -1,4 +1,4 @@
-//! 画像判定の専用実行部品。MobileNetV2（224x224、5 分類）だけを動かす。
+//! 画像判定の専用実行部品。畳み込み・1 画素ごとの行列積・足し合わせ・平均だけの小さなモデルを動かす。
 #![no_std]
 use core::arch::wasm32::*;
 #[panic_handler]
@@ -29,24 +29,25 @@ unsafe fn grow(n: usize) -> usize {
 pub unsafe extern "C" fn alloc(n: usize) -> usize {
     unsafe { grow(n) }
 }
+/// k: 0=通常の畳み込み 1=チャンネルごとの畳み込み 2=1 画素ごとの行列積。z: 窓の幅。
 struct Lay {
     k: u8,
+    z: u8,
     st: u8,
     act: u8,
-    add: u8,
     fl: u8,
     out: usize,
     inp: usize,
     w: *mut f32,
     b: *const f32,
 }
-const MAX: usize = 64;
+const MAX: usize = 128;
 static mut LAY: [Lay; MAX] = [const {
     Lay {
         k: 0,
+        z: 0,
         st: 0,
         act: 0,
-        add: 0,
         fl: 0,
         out: 0,
         inp: 0,
@@ -55,22 +56,28 @@ static mut LAY: [Lay; MAX] = [const {
     }
 }; MAX];
 static mut N: usize = 0;
+static mut SIZE: usize = 0;
+static mut T: *mut f32 = core::ptr::null_mut();
 static mut A: *mut f32 = core::ptr::null_mut();
 static mut B: *mut f32 = core::ptr::null_mut();
 static mut S: *mut f32 = core::ptr::null_mut();
+const CHUNK: usize = 48; // キャッシュに収まる画素数
 const P: usize = 16; // 点ごとの畳み込みで一度に計算する出力の数
-/// 重みを展開する。形式: 層数 u8、層ごとに [種類,stride,活性,残差,bit,印(1=残差の始まり 2=直前で平均), out u16, in u16]、f32 の尺度[out]、f32 の偏り[out]、詰めた整数（下位ビットから）。
+/// 重みを展開し、画像を書き込む場所を返す。
+/// 形式: 層数 u8、画像の一辺 u16。層ごとに [種類, 窓, stride, 活性, 印, bit, out u16, in u16]、f32 の尺度[out]、f32 の偏り[out]、詰めた整数（下位ビットから）。
+/// 印: 1=残差の始まり 2=直前で平均 4=残差を足す。活性: 1=0〜6 2=0 以上。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn load(mut p: *const u8) -> u32 {
     unsafe {
         N = *p as usize;
-        p = p.add(1);
+        SIZE = *p.add(1) as usize | (*p.add(2) as usize) << 8;
+        p = p.add(3);
+        let (mut hw, mut big, mut skip, mut col) = (SIZE, 0, 0, 0);
         for li in 0..N {
             let r = |i: usize| *p.add(i) as usize;
-            let (k, bits) = (*p, *p.add(4) as u32);
+            let (k, z, st, act, fl, bits) = (*p, *p.add(1), *p.add(2), *p.add(3), *p.add(4), *p.add(5) as u32);
             let out = r(6) | r(7) << 8;
             let inp = r(8) | r(9) << 8;
-            let (st, act, add, fl) = (*p.add(1), *p.add(2), *p.add(3), *p.add(5));
             p = p.add(10);
             let sc = p;
             p = p.add(4 * out);
@@ -79,9 +86,10 @@ pub unsafe extern "C" fn load(mut p: *const u8) -> u32 {
                 *b.add(i) = (p.add(4 * i) as *const f32).read_unaligned()
             }
             p = p.add(4 * out);
+            let zz = z as usize * z as usize;
             let per = match k {
-                0 => 27,
-                1 => 9,
+                0 => zz * inp,
+                1 => zz,
                 _ => inp,
             };
             let padded = out.div_ceil(P) * P;
@@ -106,24 +114,29 @@ pub unsafe extern "C" fn load(mut p: *const u8) -> u32 {
                     *w.add(at) = q as f32 * s
                 }
             }
-            LAY[li] = Lay {
-                k,
-                st,
-                act,
-                add,
-                fl,
-                out,
-                inp,
-                w,
-                b,
-            };
+            if fl & 2 != 0 {
+                hw = 1
+            }
+            if fl & 1 != 0 {
+                skip = skip.max(hw * hw * inp)
+            }
+            if k == 0 {
+                col = col.max(CHUNK * per)
+            }
+            hw = hw.div_ceil(st as usize);
+            big = big.max(hw * hw * out);
+            LAY[li] = Lay { k, z, st, act, fl, out, inp, w, b };
         }
-        let sz = 4 * 112 * 112 * 112;
-        A = grow(sz) as *mut f32;
-        B = grow(sz) as *mut f32;
-        S = grow(sz / 2) as *mut f32;
-        grow(4 * 224 * 224 * 3) as u32
+        A = grow(4 * big) as *mut f32;
+        B = grow(4 * big) as *mut f32;
+        S = grow(4 * skip) as *mut f32;
+        T = grow(4 * col) as *mut f32;
+        grow(4 * SIZE * SIZE * 3) as u32
     }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn size() -> usize {
+    unsafe { SIZE }
 }
 #[inline(always)]
 unsafe fn ld(p: *const f32) -> v128 {
@@ -199,7 +212,7 @@ unsafe fn matmul(l: &Lay, src: *const f32, dst: *mut f32, n: usize) {
     unsafe {
         let mut x0 = 0;
         while x0 < n {
-            let x1 = (x0 + 48).min(n); // キャッシュに収まる画素数ずつ
+            let x1 = (x0 + CHUNK).min(n);
             let mut o = 0;
             while o < l.out {
                 let w = l.w.add((o / P) * P * l.inp + (o % P)) as *const f32;
@@ -219,17 +232,99 @@ unsafe fn matmul(l: &Lay, src: *const f32, dst: *mut f32, n: usize) {
         }
     }
 }
-/// src: 224x224x3 の 0〜1。dst に 5 分類の値（softmax 前）を書く。
+/// 通常の畳み込み。窓の中の値を画素ごとに並べ、行列積で計算する。
+unsafe fn conv(l: &Lay, x: *const f32, y: *mut f32, hw: usize, nh: usize) {
+    unsafe {
+        let (z, st, ch) = (l.z as usize, l.st as usize, l.inp);
+        let (per, pad) = (z * z * ch, (z / 2) as isize);
+        let flat = Lay { inp: per, k: 2, z: 1, st: 1, act: l.act, fl: 0, out: l.out, w: l.w, b: l.b };
+        let total = nh * nh;
+        let mut a = 0;
+        while a < total {
+            let n = CHUNK.min(total - a);
+            for q in 0..n {
+                let (r, c) = ((a + q) / nh, (a + q) % nh);
+                let mut t = T.add(q * per);
+                for dy in 0..z {
+                    let sy = (r * st + dy) as isize - pad;
+                    for dx in 0..z {
+                        let sx = (c * st + dx) as isize - pad;
+                        if sy >= 0 && sx >= 0 && (sy as usize) < hw && (sx as usize) < hw {
+                            let s = x.add((sy as usize * hw + sx as usize) * ch);
+                            for i in 0..ch {
+                                *t.add(i) = *s.add(i)
+                            }
+                        } else {
+                            for i in 0..ch {
+                                *t.add(i) = 0.
+                            }
+                        }
+                        t = t.add(ch)
+                    }
+                }
+            }
+            matmul(&flat, T, y.add(a * l.out), n);
+            a += n
+        }
+    }
+}
+/// チャンネルごとの畳み込み。
+unsafe fn depthwise(l: &Lay, x: *const f32, y: *mut f32, hw: usize, nh: usize) {
+    unsafe {
+        let (z, st, ch) = (l.z as usize, l.st as usize, l.out);
+        let pad = (z / 2) as isize;
+        let mut o = 0;
+        for r in 0..nh {
+            let sy = (r * st) as isize - pad;
+            let (y0, y1) = ((-sy).max(0) as usize, ((hw as isize - sy) as usize).min(z));
+            for c in 0..nh {
+                let sx = (c * st) as isize - pad;
+                let (x0, x1) = ((-sx).max(0) as usize, ((hw as isize - sx) as usize).min(z));
+                let d = y.add((r * nh + c) * ch);
+                while o < ch {
+                    let m = (ch - o).min(4);
+                    let mut v = [f32x4_splat(0.); 2];
+                    let wide = ch - o >= 8;
+                    if m == 4 {
+                        v[0] = ld(l.b.add(o));
+                        if wide {
+                            v[1] = ld(l.b.add(o + 4))
+                        }
+                        for dy in y0..y1 {
+                            let row = x.offset((sy + dy as isize) * (hw * ch) as isize);
+                            for dx in x0..x1 {
+                                let s = row.offset((sx + dx as isize) * ch as isize + o as isize);
+                                let w = l.w.add((dy * z + dx) * ch + o) as *const f32;
+                                v[0] = f32x4_add(v[0], f32x4_mul(ld(w), ld(s)));
+                                if wide {
+                                    v[1] = f32x4_add(v[1], f32x4_mul(ld(w.add(4)), ld(s.add(4))))
+                                }
+                            }
+                        }
+                        stv(d.add(o), activ(v[0], l.act));
+                        if wide {
+                            stv(d.add(o + 4), activ(v[1], l.act));
+                            o += 4
+                        }
+                        o += 4
+                    } else {
+                        unreachable() // チャンネル数は 4 の倍数に限る
+                    }
+                }
+                o = 0
+            }
+        }
+    }
+}
+/// input: 一辺 SIZE の画素（正規化済み）。out に最後の層の値を書く。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn run(input: *const f32, out: *mut f32) {
     unsafe {
         let (mut x, mut y) = (input, A);
-        let mut hw = 224usize;
-        let mut skip = false;
+        let mut hw = SIZE;
         for li in 0..N {
             let l = &*(&raw const LAY[li]);
             if l.fl & 2 != 0 && hw > 1 {
-                // 平均して 1 画素へ
                 for c in 0..l.inp {
                     let mut s = 0.;
                     for i in 0..hw * hw {
@@ -241,135 +336,28 @@ pub unsafe extern "C" fn run(input: *const f32, out: *mut f32) {
                 y = if y == A { B } else { A };
                 hw = 1
             }
+            if l.fl & 1 != 0 {
+                core::ptr::copy_nonoverlapping(x, S, hw * hw * l.inp)
+            }
+            let nh = hw.div_ceil(l.st as usize);
             match l.k {
-                0 => {
-                    let nh = hw / 2;
-                    let mut t = [0f32; 27]; // 最初の 3x3、stride 2
-                    for r in 0..nh {
-                        for c in 0..nh {
-                            t.fill(0.);
-                            for dy in 0..3 {
-                                for dx in 0..3 {
-                                    let (sy, sx) = (2 * r + dy, 2 * c + dx);
-                                    if sy < hw && sx < hw {
-                                        for ch in 0..3 {
-                                            t[ch * 9 + dy * 3 + dx] =
-                                                *x.add((sy * hw + sx) * 3 + ch)
-                                        }
-                                    }
-                                }
-                            }
-                            let l2 = Lay {
-                                k: 2,
-                                st: 1,
-                                act: l.act,
-                                add: 0,
-                                fl: 0,
-                                out: l.out,
-                                inp: 27,
-                                w: l.w,
-                                b: l.b,
-                            };
-                            matmul(&l2, t.as_ptr(), y.add((r * nh + c) * l.out), 1)
-                        }
-                    }
-                    hw = nh
-                }
-                1 => {
-                    let st = l.st as usize;
-                    let nh = hw / st;
-                    let pad = if st == 2 { 0 } else { 1isize };
-                    let ch = l.out;
-                    for r in 0..nh {
-                        for c in 0..nh {
-                            let d = y.add((r * nh + c) * ch);
-                            let sy = (r * st) as isize - pad;
-                            let sx = (c * st) as isize - pad;
-                            if sy >= 0 && sx >= 0 && sy as usize + 3 <= hw && sx as usize + 3 <= hw
-                            {
-                                let s = x.add((sy as usize * hw + sx as usize) * ch);
-                                let rw = hw * ch;
-                                let w = l.w as *const f32;
-                                let mut o = 0;
-                                while o < ch {
-                                    let g = |k: usize, at: usize| {
-                                        f32x4_mul(ld(w.add(k * ch + o)), ld(s.add(at + o)))
-                                    };
-                                    let a = f32x4_add(f32x4_add(g(0, 0), g(1, ch)), g(2, 2 * ch));
-                                    let b = f32x4_add(
-                                        f32x4_add(g(3, rw), g(4, rw + ch)),
-                                        g(5, rw + 2 * ch),
-                                    );
-                                    let e = f32x4_add(
-                                        f32x4_add(g(6, 2 * rw), g(7, 2 * rw + ch)),
-                                        g(8, 2 * rw + 2 * ch),
-                                    );
-                                    stv(
-                                        d.add(o),
-                                        activ(
-                                            f32x4_add(
-                                                f32x4_add(a, b),
-                                                f32x4_add(e, ld(l.b.add(o))),
-                                            ),
-                                            l.act,
-                                        ),
-                                    );
-                                    o += 4
-                                }
-                            } else {
-                                let mut o = 0;
-                                while o < ch {
-                                    let mut v = ld(l.b.add(o));
-                                    for dy in 0..3isize {
-                                        for dx in 0..3isize {
-                                            let (y1, x1) = (sy + dy, sx + dx);
-                                            if y1 >= 0
-                                                && x1 >= 0
-                                                && (y1 as usize) < hw
-                                                && (x1 as usize) < hw
-                                            {
-                                                v = f32x4_add(
-                                                    v,
-                                                    f32x4_mul(
-                                                        ld(l.w
-                                                            .add((dy * 3 + dx) as usize * ch + o)),
-                                                        ld(x.add(
-                                                            (y1 as usize * hw + x1 as usize) * ch
-                                                                + o,
-                                                        )),
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    stv(d.add(o), activ(v, l.act));
-                                    o += 4
-                                }
-                            }
-                        }
-                    }
-                    hw = nh
-                }
-                _ => {
-                    if l.fl & 1 != 0 {
-                        core::ptr::copy_nonoverlapping(x, S, hw * hw * l.inp);
-                        skip = true
-                    }
-                    matmul(l, x, y, hw * hw);
-                    if l.add == 1 && skip {
-                        let n = hw * hw * l.out;
-                        let mut i = 0;
-                        while i < n {
-                            stv(y.add(i), f32x4_add(ld(y.add(i)), ld(S.add(i))));
-                            i += 4
-                        }
-                    }
+                0 => conv(l, x, y, hw, nh),
+                1 => depthwise(l, x, y, hw, nh),
+                _ => matmul(l, x, y, hw * hw),
+            }
+            hw = nh;
+            if l.fl & 4 != 0 {
+                let n = hw * hw * l.out;
+                let mut i = 0;
+                while i < n {
+                    *y.add(i) += *S.add(i);
+                    i += 1
                 }
             }
             x = y;
             y = if y == A { B } else { A };
         }
-        for i in 0..5 {
+        for i in 0..(*(&raw const LAY[N - 1])).out * hw * hw {
             *out.add(i) = *x.add(i)
         }
     }

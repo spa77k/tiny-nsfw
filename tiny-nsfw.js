@@ -33,8 +33,8 @@ export function sexualScore(blob) {
   });
 }
 
-// 評価用の画像で、普通の画像を隠す割合が約 1% になる値。
-export const THRESHOLD = 0.3;
+// 学習用と撮影者を分けた確認用の画像で、水着・下着などを間違って隠す割合が約 1% になる値。
+export const THRESHOLD = 0.5;
 export async function isSexual(blob) {
   return (await sexualScore(blob)) > THRESHOLD;
 }
