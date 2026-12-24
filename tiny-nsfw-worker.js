@@ -114,10 +114,24 @@ function animatedType(head) {
   return text.startsWith('\x89PNG') ? 'image/png' : null;
 }
 
+// 動く PNG（APNG）かどうかを先頭のチャンクだけで確かめる。静止画の PNG でデコーダーを起動しないため。
+async function hasApng(blob) {
+  const buf = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+  const view = new DataView(buf.buffer);
+  for (let at = 8; at + 8 <= buf.length; ) {
+    const len = view.getUint32(at);
+    const type = String.fromCharCode(buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7]);
+    if (type === 'acTL') return true;
+    if (type === 'IDAT' || type === 'IEND') return false;
+    at += 12 + len;
+  }
+  return true;
+}
+
 // 動く画像は、途中のコマも確かめる。コマを取り出せないブラウザーでは最初のコマだけを見る。
 async function laterFrames(blob, each) {
   const type = animatedType(new Uint8Array(await blob.slice(0, 12).arrayBuffer()));
-  if (!type || !self.ImageDecoder || !(await ImageDecoder.isTypeSupported(type))) return;
+  if (!type || (type === 'image/png' && !(await hasApng(blob))) || !self.ImageDecoder || !(await ImageDecoder.isTypeSupported(type))) return;
   const decoder = new ImageDecoder({ type, data: await blob.arrayBuffer() });
   try {
     await decoder.completed;
@@ -130,7 +144,8 @@ async function laterFrames(blob, each) {
   } finally { decoder.close(); }
 }
 
-async function check(blob, review) {
+async function check(blob, review, deadline) {
+  if (deadline && Date.now() >= deadline) throw new Error('timeout');
   engine ||= load();
   let ready;
   try { ready = await engine; } catch (err) { engine = null; throw err; }
@@ -147,8 +162,10 @@ async function check(blob, review) {
 
 // 計算用のメモリを使い回すので、1 枚ずつ順に進める。
 let queue = Promise.resolve();
-self.onmessage = ({ data: { id, blob, review } }) => {
-  queue = queue.then(() => check(blob, review)).then(
+self.onmessage = ({ data: { id, blob, review, deadline } }) => {
+  const next = queue.then(() => check(blob, review, deadline));
+  queue = next.catch(() => {});
+  next.then(
     (value) => self.postMessage({ id, score: value }),
     (err) => self.postMessage({ id, error: String(err?.message || err) }),
   );
