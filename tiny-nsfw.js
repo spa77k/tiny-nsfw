@@ -22,7 +22,7 @@ function start() {
   return made;
 }
 
-// 性的な画像らしさ（0〜1）。review を true にすると、怪しい画像だけを大きなモデルで見直す（初めて要るときに review/ の約 68MB を読み込む）。
+// 性的な画像らしさ（0〜1）。review を true にすると、怪しい画像だけを大きなモデルで見直す（初めて要るときに review/ の約 27MB を読み込む）。
 export function sexualScore(blob, { review = false } = {}) {
   worker ||= start();
   const id = ++serial;

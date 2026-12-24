@@ -9,20 +9,18 @@ let engine = null;
 // 見直し役。1 段目の得点が REVIEW_FROM 以上の画像だけを、大きなモデルで判定し直す。
 // 初めて要るときに読み込む。境目が 0.5 になるように、重みの側で合わせてある。
 const REVIEW_FROM = 0.03;
-const REVIEW_PARTS = ['review/review.bin.0', 'review/review.bin.1', 'review/review.bin.2'];
 const REVIEW_DRAWN = 320;
 const REVIEW_SIDE = 224;
 let reviewer = null;
 
+async function download(name) {
+  const res = await fetch(new URL(name, self.location.href));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.arrayBuffer();
+}
+
 async function loadReviewer() {
-  const [ort, ...parts] = await Promise.all([import('./review/ort.wasm.bundle.min.mjs'), ...REVIEW_PARTS.map(async (name) => {
-    const res = await fetch(new URL(name, self.location.href));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.arrayBuffer();
-  })]);
-  const weights = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
-  let at = 0;
-  for (const part of parts) { weights.set(new Uint8Array(part), at); at += part.byteLength; }
+  const [ort, weights] = await Promise.all([import('./review/ort.wasm.bundle.min.mjs'), download('review/review.bin')]);
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = { wasm: new URL('review/ort-wasm-simd-threaded.wasm', self.location.href).href };
   const session = await ort.InferenceSession.create(weights, { executionProviders: ['wasm'] });
@@ -83,11 +81,7 @@ async function reviewScore(picture) {
 }
 
 async function load() {
-  const [wasm, weights] = await Promise.all(['tiny-nsfw.wasm', 'tiny-nsfw.bin'].map(async (name) => {
-    const res = await fetch(new URL(name, self.location.href));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.arrayBuffer();
-  }));
+  const [wasm, weights] = await Promise.all(['tiny-nsfw.wasm', 'tiny-nsfw.bin'].map(download));
   const { alloc, load: unpack, run, size, memory } = (await WebAssembly.instantiate(wasm)).instance.exports;
   const at = alloc(weights.byteLength);
   new Uint8Array(memory.buffer).set(new Uint8Array(weights), at);

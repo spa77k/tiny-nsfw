@@ -11,14 +11,14 @@ retrained for sexual-image detection, and the weights were quantized to 4 and
 
 The files in review/ come from the projects below.
 
-- SigLIP 2 Base, patch 16, 224 x 224 (google/siglip2-base-patch16-224),
-  in the 4-bit ONNX version by onnx-community
-  https://huggingface.co/google/siglip2-base-patch16-224
-  https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX
-  Apache License 2.0: LICENSE-APACHE-2.0
-  review/review.bin.0 to .2 are one ONNX file split into three parts. The
-  original was modified: a classifier for sexual-image detection was added
-  after the image encoder, and the other output was removed.
+- TinyCLIP ViT-Medium, patch 16, 224 x 224
+  (timm/vit_medium_patch16_clip_224.tinyclip_yfcc15m)
+  https://huggingface.co/timm/vit_medium_patch16_clip_224.tinyclip_yfcc15m
+  https://github.com/microsoft/Cream/tree/main/TinyCLIP
+  MIT License: review/LICENSE-TINYCLIP
+  review/review.bin (an ONNX file) was modified: the image encoder was
+  fine-tuned for sexual-image detection, a classifier was added, and the
+  weights were quantized to 4 bits.
 
 - ONNX Runtime Web 1.31.1 (review/ort.wasm.bundle.min.mjs and
   review/ort-wasm-simd-threaded.wasm, unmodified)
